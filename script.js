@@ -2121,12 +2121,14 @@ const QUESTION_MAP = new Map(QUIZ_DATA.map((q) => [q.id, q]));
 
 let state = {
   deck: "all", // 'all' | 'de1' | 'de2'
-  mode: "practice", // 'practice' | 'exam'
+  mode: "practice", // 'practice' | 'exam' | 'flashcard'
   shuffleQuestions: false,
   shuffleOptions: false,
   questionOrder: [], // mảng các id câu hỏi theo thứ tự hiển thị
   optionOrders: {}, // { [qId]: [origIndex0, origIndex1, ...] }
   answers: {}, // { [qId]: origOptionIndex }
+  flashcardStatus: {}, // { [qId]: 'known' | 'unknown' }
+  isFlipped: false,
   submitted: false,
   currentIndex: 0,
   reviewFilter: "all" // 'all' | 'wrong' | 'correct' | 'unanswered'
@@ -2137,6 +2139,7 @@ const els = {
   selectDeck: document.getElementById("select-deck"),
   modePractice: document.getElementById("mode-practice"),
   modeExam: document.getElementById("mode-exam"),
+  modeFlashcard: document.getElementById("mode-flashcard"),
   toggleShuffleQ: document.getElementById("toggle-shuffle-questions"),
   toggleShuffleOpt: document.getElementById("toggle-shuffle-options"),
   progressText: document.getElementById("progress-text"),
@@ -2150,6 +2153,7 @@ const els = {
   wrongCount: document.getElementById("wrong-count"),
   btnRestartDeck: document.getElementById("btn-restart-deck"),
 
+  questionCard: document.getElementById("question-card"),
   qDeckBadge: document.getElementById("q-deck-badge"),
   qCounter: document.getElementById("q-counter"),
   qText: document.getElementById("q-text"),
@@ -2161,6 +2165,23 @@ const els = {
   btnPrev: document.getElementById("btn-prev"),
   btnNext: document.getElementById("btn-next"),
   btnSubmitExam: document.getElementById("btn-submit-exam"),
+
+  flashcardStage: document.getElementById("flashcard-stage"),
+  fcDeckBadge: document.getElementById("fc-deck-badge"),
+  fcCounter: document.getElementById("fc-counter"),
+  flashcardCard: document.getElementById("flashcard-card"),
+  fcQuestionText: document.getElementById("fc-question-text"),
+  fcOptionsPreview: document.getElementById("fc-options-preview"),
+  fcAnswerLetter: document.getElementById("fc-answer-letter"),
+  fcAnswerText: document.getElementById("fc-answer-text"),
+  fcExplanation: document.getElementById("fc-explanation"),
+  btnFcUnknown: document.getElementById("btn-fc-unknown"),
+  btnFcFlip: document.getElementById("btn-fc-flip"),
+  btnFcKnown: document.getElementById("btn-fc-known"),
+  btnFcPrev: document.getElementById("btn-fc-prev"),
+  btnFcNext: document.getElementById("btn-fc-next"),
+  btnFcRetryUnknown: document.getElementById("btn-fc-retry-unknown"),
+  fcUnknownCount: document.getElementById("fc-unknown-count"),
 
   navSidebar: document.querySelector(".nav-card"),
   btnToggleNav: document.getElementById("btn-toggle-nav"),
@@ -2243,14 +2264,27 @@ function getStats() {
   let wrong = 0;
   let answered = 0;
 
-  for (const qId of state.questionOrder) {
-    const q = QUESTION_MAP.get(qId);
-    if (!q) continue;
-    const selected = state.answers[qId];
-    if (selected !== undefined) {
-      answered++;
-      if (selected === q.answer) correct++;
-      else wrong++;
+  if (state.mode === "flashcard") {
+    for (const qId of state.questionOrder) {
+      const status = state.flashcardStatus[qId];
+      if (status === "known") {
+        answered++;
+        correct++;
+      } else if (status === "unknown") {
+        answered++;
+        wrong++;
+      }
+    }
+  } else {
+    for (const qId of state.questionOrder) {
+      const q = QUESTION_MAP.get(qId);
+      if (!q) continue;
+      const selected = state.answers[qId];
+      if (selected !== undefined) {
+        answered++;
+        if (selected === q.answer) correct++;
+        else wrong++;
+      }
     }
   }
 
@@ -2263,11 +2297,16 @@ function renderControls() {
   els.selectDeck.value = state.deck;
   els.modePractice.classList.toggle("active", state.mode === "practice");
   els.modeExam.classList.toggle("active", state.mode === "exam");
+  els.modeFlashcard.classList.toggle("active", state.mode === "flashcard");
   els.toggleShuffleQ.checked = state.shuffleQuestions;
   els.toggleShuffleOpt.checked = state.shuffleOptions;
 
-  const { total, answered } = getStats();
-  els.progressText.textContent = `Đã làm: ${answered} / ${total}`;
+  const { total, answered, correct } = getStats();
+  if (state.mode === "flashcard") {
+    els.progressText.textContent = `Đã thuộc: ${correct} / ${total}`;
+  } else {
+    els.progressText.textContent = `Đã làm: ${answered} / ${total}`;
+  }
 }
 
 function renderResultBanner() {
@@ -2383,13 +2422,76 @@ function renderCurrentQuestion() {
   els.btnSubmitExam.classList.toggle("hidden", !showSubmit);
 }
 
+function renderFlashcard() {
+  const total = state.questionOrder.length;
+  if (total === 0) {
+    els.fcQuestionText.textContent = "Không có câu hỏi nào trong bộ đề này.";
+    els.fcOptionsPreview.innerHTML = "";
+    return;
+  }
+
+  const qId = state.questionOrder[state.currentIndex];
+  const q = QUESTION_MAP.get(qId);
+  const optOrder = state.optionOrders[qId] || q.options.map((_, i) => i);
+
+  els.fcDeckBadge.textContent = q.deck === "de1" ? `Đề 1 · Câu gốc ${q.number}` : `Đề 2 · Câu gốc ${q.number}`;
+  els.fcCounter.textContent = `Thẻ ${state.currentIndex + 1} / ${total}`;
+  els.fcQuestionText.textContent = q.question;
+
+  els.fcOptionsPreview.innerHTML = "";
+  let correctDisplayLetter = "";
+
+  optOrder.forEach((origIdx, displayIdx) => {
+    const letter = OPTION_LETTERS[displayIdx] || String(displayIdx + 1);
+    if (origIdx === q.answer) {
+      correctDisplayLetter = letter;
+    }
+    const li = document.createElement("li");
+    const keySpan = document.createElement("span");
+    keySpan.className = "fc-opt-key";
+    keySpan.textContent = `${letter}.`;
+    const textSpan = document.createElement("span");
+    textSpan.textContent = q.options[origIdx];
+    li.appendChild(keySpan);
+    li.appendChild(textSpan);
+    els.fcOptionsPreview.appendChild(li);
+  });
+
+  els.fcAnswerLetter.textContent = correctDisplayLetter;
+  els.fcAnswerText.textContent = q.options[q.answer];
+
+  if (q.explanation) {
+    els.fcExplanation.textContent = q.explanation;
+    els.fcExplanation.classList.remove("hidden");
+  } else {
+    els.fcExplanation.classList.add("hidden");
+  }
+
+  els.flashcardCard.classList.toggle("is-flipped", Boolean(state.isFlipped));
+  els.flashcardCard.setAttribute("aria-pressed", String(Boolean(state.isFlipped)));
+
+  const fcStatus = state.flashcardStatus[qId];
+  els.btnFcKnown.classList.toggle("is-active", fcStatus === "known");
+  els.btnFcUnknown.classList.toggle("is-active", fcStatus === "unknown");
+
+  els.btnFcPrev.disabled = state.currentIndex === 0;
+  els.btnFcNext.disabled = state.currentIndex === total - 1;
+
+  const unknownCount = state.questionOrder.filter((id) => state.flashcardStatus[id] === "unknown").length;
+  if (unknownCount > 0) {
+    els.fcUnknownCount.textContent = unknownCount;
+    els.btnFcRetryUnknown.classList.remove("hidden");
+  } else {
+    els.btnFcRetryUnknown.classList.add("hidden");
+  }
+}
+
 function renderNavigator() {
   els.navGrid.innerHTML = "";
   const isRevealedMode = state.mode === "practice" || (state.mode === "exam" && state.submitted);
 
   state.questionOrder.forEach((qId, idx) => {
     const q = QUESTION_MAP.get(qId);
-    const selected = state.answers[qId];
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "nav-item";
@@ -2399,16 +2501,24 @@ function renderNavigator() {
       btn.classList.add("active");
     }
 
-    if (selected !== undefined) {
-      if (isRevealedMode) {
-        btn.classList.add(selected === q.answer ? "correct" : "wrong");
-      } else {
-        btn.classList.add("answered");
+    if (state.mode === "flashcard") {
+      const status = state.flashcardStatus[qId];
+      if (status === "known") btn.classList.add("correct");
+      else if (status === "unknown") btn.classList.add("wrong");
+    } else {
+      const selected = state.answers[qId];
+      if (selected !== undefined) {
+        if (isRevealedMode) {
+          btn.classList.add(selected === q.answer ? "correct" : "wrong");
+        } else {
+          btn.classList.add("answered");
+        }
       }
     }
 
     btn.addEventListener("click", () => {
       state.currentIndex = idx;
+      state.isFlipped = false;
       saveState();
       renderAll();
     });
@@ -2496,9 +2606,17 @@ function escapeHtml(str) {
 }
 
 function renderAll() {
+  const isFlashcard = state.mode === "flashcard";
+  els.questionCard.classList.toggle("hidden", isFlashcard);
+  els.flashcardStage.classList.toggle("hidden", !isFlashcard);
+
   renderControls();
   renderResultBanner();
-  renderCurrentQuestion();
+  if (isFlashcard) {
+    renderFlashcard();
+  } else {
+    renderCurrentQuestion();
+  }
   renderNavigator();
   renderReviewList();
 }
@@ -2519,6 +2637,8 @@ function handleSelectOption(qId, origIdx) {
 els.selectDeck.addEventListener("change", () => {
   state.deck = els.selectDeck.value;
   state.answers = {};
+  state.flashcardStatus = {};
+  state.isFlipped = false;
   state.submitted = false;
   initOrderForDeck(state.deck);
   saveState();
@@ -2529,6 +2649,7 @@ function switchMode(newMode) {
   if (state.mode === newMode) return;
   state.mode = newMode;
   state.answers = {};
+  state.isFlipped = false;
   state.submitted = false;
   state.currentIndex = 0;
   saveState();
@@ -2537,6 +2658,66 @@ function switchMode(newMode) {
 
 els.modePractice.addEventListener("click", () => switchMode("practice"));
 els.modeExam.addEventListener("click", () => switchMode("exam"));
+els.modeFlashcard.addEventListener("click", () => switchMode("flashcard"));
+
+function toggleFlashcardFlip() {
+  if (state.mode !== "flashcard") return;
+  state.isFlipped = !state.isFlipped;
+  renderFlashcard();
+}
+
+function markFlashcard(status) {
+  if (state.questionOrder.length === 0) return;
+  const qId = state.questionOrder[state.currentIndex];
+  state.flashcardStatus[qId] = status;
+  if (state.currentIndex < state.questionOrder.length - 1) {
+    state.currentIndex++;
+    state.isFlipped = false;
+  }
+  saveState();
+  renderAll();
+}
+
+els.flashcardCard.addEventListener("click", toggleFlashcardFlip);
+els.flashcardCard.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    toggleFlashcardFlip();
+  }
+});
+els.btnFcFlip.addEventListener("click", toggleFlashcardFlip);
+els.btnFcKnown.addEventListener("click", () => markFlashcard("known"));
+els.btnFcUnknown.addEventListener("click", () => markFlashcard("unknown"));
+
+els.btnFcPrev.addEventListener("click", () => {
+  if (state.currentIndex > 0) {
+    state.currentIndex--;
+    state.isFlipped = false;
+    saveState();
+    renderAll();
+  }
+});
+
+els.btnFcNext.addEventListener("click", () => {
+  if (state.currentIndex < state.questionOrder.length - 1) {
+    state.currentIndex++;
+    state.isFlipped = false;
+    saveState();
+    renderAll();
+  }
+});
+
+els.btnFcRetryUnknown.addEventListener("click", () => {
+  const unknownIds = state.questionOrder.filter((id) => state.flashcardStatus[id] === "unknown");
+  if (unknownIds.length === 0) return;
+  unknownIds.forEach((id) => {
+    delete state.flashcardStatus[id];
+  });
+  state.isFlipped = false;
+  initOrderForDeck(state.deck, unknownIds);
+  saveState();
+  renderAll();
+});
 
 els.toggleShuffleQ.addEventListener("change", () => {
   state.shuffleQuestions = els.toggleShuffleQ.checked;
@@ -2608,6 +2789,8 @@ els.btnRetryWrong.addEventListener("click", () => {
 
 els.btnRestartDeck.addEventListener("click", () => {
   state.answers = {};
+  state.flashcardStatus = {};
+  state.isFlipped = false;
   state.submitted = false;
   initOrderForDeck(state.deck);
   saveState();
@@ -2619,6 +2802,8 @@ els.btnResetProgress.addEventListener("click", () => {
   if (!ok) return;
   localStorage.removeItem(STORAGE_KEY);
   state.answers = {};
+  state.flashcardStatus = {};
+  state.isFlipped = false;
   state.submitted = false;
   initOrderForDeck(state.deck);
   saveState();
@@ -2639,17 +2824,24 @@ els.filterChips.forEach((chip) => {
   });
 });
 
-// Phím tắt mũi tên trái/phải để chuyển câu nhanh trên máy tính
+// Phím tắt mũi tên trái/phải và Space (lật Flashcard)
 document.addEventListener("keydown", (e) => {
   if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.target.tagName === "TEXTAREA") {
     return;
   }
+  if (state.mode === "flashcard" && e.key === " " && e.target !== els.flashcardCard) {
+    e.preventDefault();
+    toggleFlashcardFlip();
+    return;
+  }
   if (e.key === "ArrowLeft" && state.currentIndex > 0) {
     state.currentIndex--;
+    state.isFlipped = false;
     saveState();
     renderAll();
   } else if (e.key === "ArrowRight" && state.currentIndex < state.questionOrder.length - 1) {
     state.currentIndex++;
+    state.isFlipped = false;
     saveState();
     renderAll();
   }

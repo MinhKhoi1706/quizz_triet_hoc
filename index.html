@@ -45,6 +45,9 @@
           <button type="button" class="seg-btn" data-mode="exam" id="mode-exam">
             Thi thử
           </button>
+          <button type="button" class="seg-btn" data-mode="flashcard" id="mode-flashcard">
+            Flashcard
+          </button>
         </div>
       </div>
 
@@ -116,6 +119,63 @@
               </button>
               <button id="btn-next" class="btn btn-secondary" type="button">
                 Câu sau &rarr;
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Flashcard Stage -->
+        <div class="flashcard-stage hidden" id="flashcard-stage">
+          <div class="question-meta">
+            <span class="badge badge-deck" id="fc-deck-badge">Đề 1</span>
+            <span class="question-counter" id="fc-counter">Thẻ 1 / 150</span>
+          </div>
+
+          <div class="flashcard-scene">
+            <div class="flashcard-card" id="flashcard-card" role="button" tabindex="0" aria-pressed="false" aria-label="Nhấn để lật thẻ Flashcard">
+              <!-- Mặt trước -->
+              <div class="flashcard-face flashcard-front">
+                <span class="fc-face-tag">Câu hỏi</span>
+                <h2 class="fc-question-text" id="fc-question-text">Đang tải...</h2>
+                <ul class="fc-options-preview" id="fc-options-preview"></ul>
+                <p class="fc-hint">Nhấn vào thẻ hoặc phím <kbd>Space</kbd> để lật xem đáp án</p>
+              </div>
+
+              <!-- Mặt sau -->
+              <div class="flashcard-face flashcard-back">
+                <span class="fc-face-tag fc-face-tag-answer">Đáp án đúng</span>
+                <div class="fc-answer-box">
+                  <div class="fc-answer-letter" id="fc-answer-letter">A</div>
+                  <p class="fc-answer-text" id="fc-answer-text">...</p>
+                </div>
+                <p class="fc-explanation hidden" id="fc-explanation"></p>
+                <p class="fc-hint">Nhấn vào thẻ để quay lại mặt câu hỏi</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="fc-actions">
+            <button id="btn-fc-unknown" class="btn btn-danger-outline" type="button">
+              Chưa thuộc
+            </button>
+            <button id="btn-fc-flip" class="btn btn-secondary" type="button">
+              Lật thẻ
+            </button>
+            <button id="btn-fc-known" class="btn btn-success-outline" type="button">
+              Đã thuộc
+            </button>
+          </div>
+
+          <div class="question-footer">
+            <button id="btn-fc-prev" class="btn btn-secondary" type="button">
+              &larr; Thẻ trước
+            </button>
+            <div class="footer-right-actions">
+              <button id="btn-fc-retry-unknown" class="btn btn-warning hidden" type="button">
+                Ôn lại thẻ chưa thuộc (<span id="fc-unknown-count">0</span>)
+              </button>
+              <button id="btn-fc-next" class="btn btn-secondary" type="button">
+                Thẻ sau &rarr;
               </button>
             </div>
           </div>
