@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ôn Tập Trắc Nghiệm Triết Học Mác - Lênin</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="header-brand">
+        <div class="brand-badge" aria-hidden="true">Φ</div>
+        <div>
+          <h1>Trắc Nghiệm Triết Học Mác - Lênin</h1>
+          <p class="subtitle">Hệ thống ôn tập &amp; thi thử trực tuyến (150 câu hỏi)</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="btn-reset-progress" class="btn btn-ghost btn-sm" type="button" title="Xóa tiến độ đã lưu và làm mới">
+          Làm mới
+        </button>
+      </div>
+    </header>
+
+    <!-- Control Bar -->
+    <section class="control-panel" aria-label="Cấu hình bài làm">
+      <div class="control-group">
+        <label for="select-deck" class="control-label">Bộ đề</label>
+        <select id="select-deck" class="control-select">
+          <option value="all">Tổng hợp cả 2 đề (150 câu)</option>
+          <option value="de1">Đề 1 (50 câu)</option>
+          <option value="de2">Đề 2 (100 câu)</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <span class="control-label">Chế độ</span>
+        <div class="segmented-control" role="radiogroup" aria-label="Chế độ làm bài">
+          <button type="button" class="seg-btn active" data-mode="practice" id="mode-practice">
+            Luyện tập
+          </button>
+          <button type="button" class="seg-btn" data-mode="exam" id="mode-exam">
+            Thi thử
+          </button>
+        </div>
+      </div>
+
+      <div class="control-group toggles-group">
+        <label class="toggle-chip">
+          <input type="checkbox" id="toggle-shuffle-questions" />
+          <span>Trộn câu hỏi</span>
+        </label>
+        <label class="toggle-chip">
+          <input type="checkbox" id="toggle-shuffle-options" />
+          <span>Trộn đáp án</span>
+        </label>
+      </div>
+
+      <div class="control-group stats-pill" id="header-progress-pill">
+        <span id="progress-text">Đã làm: 0 / 150</span>
+      </div>
+    </section>
+
+    <!-- Result Banner (shown after submitting Exam or reviewing) -->
+    <section id="result-banner" class="result-banner hidden" aria-live="polite">
+      <div class="result-summary">
+        <div class="result-score-circle">
+          <span id="result-percent">0%</span>
+        </div>
+        <div class="result-details">
+          <h2 id="result-title">Kết quả bài thi</h2>
+          <p id="result-stats">Đúng: 0 | Sai: 0 | Chưa làm: 0</p>
+        </div>
+      </div>
+      <div class="result-actions">
+        <button id="btn-retry-wrong" class="btn btn-warning hidden" type="button">
+          Làm lại các câu sai (<span id="wrong-count">0</span>)
+        </button>
+        <button id="btn-restart-deck" class="btn btn-primary" type="button">
+          Làm lại từ đầu
+        </button>
+      </div>
+    </section>
+
+    <!-- Main Workspace -->
+    <main class="main-layout">
+      <!-- Question Area -->
+      <section class="question-stage" aria-label="Nội dung câu hỏi">
+        <div class="question-card" id="question-card">
+          <div class="question-meta">
+            <span class="badge badge-deck" id="q-deck-badge">Đề 1</span>
+            <span class="question-counter" id="q-counter">Câu 1 / 150</span>
+          </div>
+
+          <h2 class="question-text" id="q-text">Đang tải câu hỏi...</h2>
+
+          <div class="options-list" id="options-list" role="radiogroup" aria-labelledby="q-text">
+            <!-- Options injected by JS -->
+          </div>
+
+          <div class="feedback-box hidden" id="feedback-box" aria-live="polite">
+            <div class="feedback-title" id="feedback-title"></div>
+            <p class="feedback-desc" id="feedback-desc"></p>
+          </div>
+
+          <div class="question-footer">
+            <button id="btn-prev" class="btn btn-secondary" type="button">
+              &larr; Câu trước
+            </button>
+            <div class="footer-right-actions">
+              <button id="btn-submit-exam" class="btn btn-primary hidden" type="button">
+                Nộp bài
+              </button>
+              <button id="btn-next" class="btn btn-secondary" type="button">
+                Câu sau &rarr;
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Exam Review List (shown below card or toggled after submit in Exam mode) -->
+        <section id="review-section" class="review-section hidden" aria-label="Xem lại toàn bộ bài làm">
+          <div class="review-header">
+            <h3>Chi tiết toàn bộ bài làm</h3>
+            <div class="review-filters">
+              <button type="button" class="filter-chip active" data-filter="all">Tất cả</button>
+              <button type="button" class="filter-chip" data-filter="wrong">Câu sai</button>
+              <button type="button" class="filter-chip" data-filter="correct">Câu đúng</button>
+              <button type="button" class="filter-chip" data-filter="unanswered">Chưa làm</button>
+            </div>
+          </div>
+          <div id="review-list" class="review-list"></div>
+        </section>
+      </section>
+
+      <!-- Sidebar Navigator -->
+      <aside class="nav-sidebar" aria-label="Bảng điều hướng câu hỏi">
+        <div class="nav-card">
+          <div class="nav-header">
+            <h3>Danh sách câu hỏi</h3>
+            <button id="btn-toggle-nav" class="btn-icon-mobile" type="button" aria-expanded="true">
+              Thu gọn
+            </button>
+          </div>
+
+          <div class="nav-legend">
+            <span class="legend-item"><i class="dot dot-unanswered"></i>Chưa làm</span>
+            <span class="legend-item"><i class="dot dot-answered"></i>Đã chọn</span>
+            <span class="legend-item"><i class="dot dot-correct"></i>Đúng</span>
+            <span class="legend-item"><i class="dot dot-wrong"></i>Sai</span>
+          </div>
+
+          <div class="nav-grid" id="nav-grid">
+            <!-- Numbered buttons injected by JS -->
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="app-footer">
+      <p>Tiến độ làm bài được tự động lưu trên trình duyệt của bạn.</p>
+    </footer>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
